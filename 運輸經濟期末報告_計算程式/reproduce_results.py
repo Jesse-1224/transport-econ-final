@@ -1,12 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-運輸經濟期末報告：公路客運增班與票價調降之旅客吸引效果比較
-重現程式（對應報告修訂版21）
+運輸經濟期末專題：公路客運增班與票價調降之旅客吸引效果比較
+重現程式（對應成果簡報第三至五部分）
 
-用法：
-    python reproduce_results.py
-程式會讀取同一資料夾內的「運輸經濟期末報告_資料檔.xlsx」，
-依報告章節順序輸出各表數值，並將結果另存為「執行結果.txt」。
+讀取「運輸經濟期末報告_資料檔.xlsx」，依簡報章節順序（3.4、4.1–4.5、五）輸出估計結果，並將結果另存為「執行結果.txt」。
 
 本程式只使用資料檔中的原始工作表（01–08），所有變數皆在程式內重新建構，
 不使用「10_分析資料」工作表，以便檢查變數建構過程。
@@ -64,7 +61,7 @@ def show(r, vars_, title):
         print(f"  β1 + β2     {fmt(e, se, p)}  z = {z:.2f}")
 
 # ---------------------------------------------------------------------------
-# 1. 讀取原始資料並建構變數（報告 3.1、3.2 節）
+# 1. 讀取原始資料並建構變數（簡報 3.1、3.2）
 # ---------------------------------------------------------------------------
 def load():
     xl = pd.ExcelFile(DATA)
@@ -138,7 +135,7 @@ def main():
     POST = df[(t >= "2023-01-01") & (t <= "2026-04-01")].copy()    # 疫後 40 個月
 
     # -----------------------------------------------------------------------
-    section("表 1　敘述統計（2013/10–2026/4）")
+    section("4.1 敘述統計（2013/10–2026/4）")
     desc = pd.DataFrame({
         "客運人數（萬人次／月）": S.pax / 1e4, "總班次（萬班／月）": S.trips / 1e4,
         "每人公里實質收入（元）": S.P, "臺鐵旅客（萬人次／月）": S.tra_pax / 1e4,
@@ -148,7 +145,7 @@ def main():
     print(out.round(3).to_string())
 
     # -----------------------------------------------------------------------
-    section("ADF 單根檢定（3.4 節；含截距與趨勢，AIC 選落後階數）")
+    section("3.4 ADF 單根檢定：十二個月差分的設計依據（含截距與趨勢，AIC 選落後階數）")
     for v in ["lnQ", "lnP", "lnF", "lnTRA", "lnHSR"]:
         a = adfuller(S[v], regression="ct", autolag="AIC")
         print(f"  {v:6s} ADF = {a[0]:.3f}，p = {a[1]:.3f}")
@@ -158,7 +155,7 @@ def main():
         print(f"  Δ12{v:4s} ADF = {a[0]:.3f}，10% 臨界值 = {a[4]['10%']:.3f}，選用落後 {a[2]} 期")
 
     # -----------------------------------------------------------------------
-    section("表 2　靜態需求函數（模型一、模型一含趨勢、模型二疫前／疫後）")
+    section("4.2 模型一、模型二估計結果（模型一、模型一含時間趨勢、模型二疫前／疫後）")
     V = ["lnP", "lnF", "lnTRA", "lnHSR", "covid", "lockdown", "tpass", "taoyuan", "trend"]
     m1 = smf.ols(f"lnQ ~ lnP + lnF + {CTRL}", S).fit(**HAC(12)); show(m1, V, "模型一")
     m1t = smf.ols(f"lnQ ~ lnP + lnF + trend + {CTRL}", S).fit(**HAC(12)); show(m1t, V, "模型一（含趨勢）")
@@ -176,7 +173,7 @@ def main():
         print("   ", name, {v: (round(r.bse[v], 3), round(r.pvalues[v], 3)) for v in keep})
 
     # -----------------------------------------------------------------------
-    section("表 3　模型三：分配落後模型")
+    section("4.3 模型三：分配落後模型")
     lF = " + ".join(f"lnF_l{k}" for k in range(1, 7)); lP = " + ".join(f"lnP_l{k}" for k in range(1, 7))
     for lab, data in [("151 個月（落後值引用 2013/4 起資料）", S), ("145 個月（先截取主樣本）", S[S.date >= "2014-04-01"])]:
         r = smf.ols(f"lnQ ~ lnP + {lP} + lnF + {lF} + {CTRL}", data).fit(**HAC(12))
@@ -190,7 +187,7 @@ def main():
                   f"聯合檢定 χ²(6) = {float(W.statistic):.1f}，p = {float(W.pvalue):.3f}")
 
     # -----------------------------------------------------------------------
-    section("表 4　替代估計方法（4.4 節）")
+    section("4.4 穩健性檢驗：替代估計方法與交互作用")
     D12 = df[(t >= "2014-10-01") & (t <= "2026-04-01")]
     r = smf.ols("dlnQ ~ dlnP + dlnF + dlnTRA + dlnHSR + dcovid + dlockdown + dtpass + dtaoyuan", D12).fit(**HAC(12))
     e, se, z, p = sum_test(r, "dlnP", "dlnF")
@@ -238,7 +235,7 @@ def main():
     print(f"    分開估計之總班次彈性差 = {post.params.lnF:.5f} − {pre.params.lnF:.5f} ≈ {d_:.3f}（標準誤 {sd_:.3f}，p ≈ {2*stats.norm.sf(abs(d_/sd_)):.3f}）")
 
     # -----------------------------------------------------------------------
-    section("表 5　控制變數替代設定（全期間）")
+    section("4.4 穩健性檢驗：控制變數替代設定（全期間）")
     D = "covid + lockdown + tpass + taoyuan + C(m)"
     for lab, rhs, ex in [("原模型一", "lnTRA + lnHSR", []), ("只控制臺鐵", "lnTRA", ["lnTRA"]),
                          ("只控制高鐵", "lnHSR", ["lnHSR"]), ("不控制鐵路運量", "", []),
@@ -254,7 +251,7 @@ def main():
     print("  與時間趨勢之相關係數：", S[["lnCAR", "lnWAGE"]].corrwith(S.trend).round(3).to_dict())
 
     # -----------------------------------------------------------------------
-    section("表 6　國道與一般公路客運分項估計（4.5 節）")
+    section("4.5 國道與一般公路客運分項估計")
     coef_pre = {}
     for k, lab in [("f", "國道"), ("g", "一般公路")]:
         Q, P, F = f"lnQ_{k}", f"lnP_{k}", f"lnF_{k}"
@@ -286,7 +283,7 @@ def main():
           f"一般 {y25.g_pkm.sum()/y25.g_pax.sum():.1f} 公里")
 
     # -----------------------------------------------------------------------
-    section("第五節　政策情境模擬（表 7–11）")
+    section("五、政策情境模擬")
     b1, b2 = pre.params.lnP, pre.params.lnF
     print(f"  採疫前未四捨五入彈性：β1 = {b1:.6f}，β2 = {b2:.6f}")
     Q0, R0, VK0, DRV0 = y25.pax.sum(), y25.rev.sum(), y25.veh_km.sum(), df.loc[df.date == "2025-12-01", "drivers"].iloc[0]
@@ -295,30 +292,30 @@ def main():
     dQA, dQB = Q0 * gA, Q0 * gB
     lossA = R0 * (1 - 0.8 * (1 + gA)); revB = R0 * gB; dVK = VK0 * 0.2
     gov_A = R0 * 0.2 * (1 + gA); opA = R0 * gA
-    print(f"  表 7：情境 A 運量 {gA:+.1%}（{dQA/1e4:+,.1f} 萬人次），收入 {-lossA/R0:+.1%}（{-lossA/1e8:+.2f} 億元），每新增一人次減收 {lossA/dQA:.2f} 元")
-    print(f"        情境 B 運量 {gB:+.1%}（{dQB/1e4:+,.1f} 萬人次），收入 {revB/1e8:+.2f} 億元，新增 {dVK/1e4:,.0f} 萬車公里、駕駛約 {DRV0*0.2:.0f} 人")
+    print(f"  運量與收入：情境 A 運量 {gA:+.1%}（{dQA/1e4:+,.1f} 萬人次），收入 {-lossA/R0:+.1%}（{-lossA/1e8:+.2f} 億元），每新增一人次減收 {lossA/dQA:.2f} 元")
+    print(f"              情境 B 運量 {gB:+.1%}（{dQB/1e4:+,.1f} 萬人次），收入 {revB/1e8:+.2f} 億元，新增 {dVK/1e4:,.0f} 萬車公里、駕駛約 {DRV0*0.2:.0f} 人")
     ciP, ciF = pre.conf_int().loc["lnP"], pre.conf_int().loc["lnF"]
-    print(f"        95% 信賴區間：A {0.8**ciP[1]-1:+.1%} 至 {0.8**ciP[0]-1:+.1%}；B {1.2**ciF[0]-1:+.1%} 至 {1.2**ciF[1]-1:+.1%}")
-    print(f"  表 8：政府補足票差 ≈ {R0/1e8:.5f} 億 × {1+gA:.6f} × 20% = {gov_A/1e8:.2f} 億元，每新增一人次 {gov_A/dQA:.1f} 元；業者收入 {opA/1e8:+.2f} 億元")
+    print(f"              95% 信賴區間：A {0.8**ciP[1]-1:+.1%} 至 {0.8**ciP[0]-1:+.1%}；B {1.2**ciF[0]-1:+.1%} 至 {1.2**ciF[1]-1:+.1%}")
+    print(f"  政府補足票差：政府支出 ≈ {R0/1e8:.5f} 億 × {1+gA:.6f} × 20% = {gov_A/1e8:.2f} 億元，每新增一人次 {gov_A/dQA:.1f} 元；業者收入 {opA/1e8:+.2f} 億元")
     for c in [30, 40, 50, 60]:
-        print(f"  表 9：c = {c} 元，增班每新增一人次淨支出 {(dVK*c-revB)/dQB:.1f} 元")
+        print(f"  以 c 舉例：c = {c} 元，增班每新增一人次淨支出 {(dVK*c-revB)/dQB:.1f} 元")
     be = revB / dVK; tot = (lossA + revB) / dVK; per = (lossA / dQA * dQB + revB) / dVK
     g_tot = (gov_A + revB) / dVK; g_per = (gov_A / dQA * dQB + revB) / dVK
-    print(f"  表 11：增班損益兩平 {be:.2f} 元；業者負擔 總支出門檻 {tot:.2f}、每人次門檻 {per:.2f}；政府補貼 總支出門檻 {g_tot:.2f}、每人次門檻 {g_per:.2f}")
+    print(f"  成本門檻：增班損益兩平 {be:.2f} 元；業者負擔 總支出門檻 {tot:.2f}、每人次門檻 {per:.2f}；政府補貼 總支出門檻 {g_tot:.2f}、每人次門檻 {g_per:.2f}")
     print(f"  c = 50 元：業者增班總淨支出 {(dVK*50-revB)/1e8:.2f} 億元，每人次 {(dVK*50-revB)/dQB:.2f} 元")
     # 20% 情境差異檢定
     a = np.zeros(len(pre.params)); nm = list(pre.params.index)
     a[nm.index("lnF")], a[nm.index("lnP")] = np.log(1.2), -np.log(0.8)
     est = a @ pre.params.values; sd = np.sqrt(a @ pre.cov_params().values @ a)
     print(f"  20% 情境對數差檢定：{est:.4f}，標準誤 {sd:.4f}，z = {est/sd:.2f}")
-    # 成本示例（09_成本參考）
+    # 成本參考值（09_成本參考）：依 2025 年車公里比重加權，取至小數一位
     wf = y25.f_veh_km.sum() / VK0
-    for lab, cf in [("示例一（國道 2006 年三排座核定值 22.179）", 22.179), ("示例二（國道 2023 年四排座建議值 33.9）", 33.9)]:
-        c = wf * cf + (1 - wf) * 45.851
+    for lab, cf in [("成本參考值（國道採 2006 年三排座核定值 22.179 元）", 22.179), ("成本參考值（國道採 2023 年四排座建議值 33.9 元）", 33.9)]:
+        c = round(wf * cf + (1 - wf) * 45.851, 1)
         print(f"  {lab}：c = {c:.1f} 元，增班業者總淨支出 {(dVK*c-revB)/1e8:.2f} 億元，每新增一人次 {(dVK*c-revB)/dQB:.1f} 元")
 
     # -----------------------------------------------------------------------
-    section("5.3 節　外推與敏感度")
+    section("五、政策情境模擬：敏感度分析")
     print(f"  改用全期間總班次彈性 {m1.params.lnF:.3f}：增班運量 {1.2**m1.params.lnF-1:+.1%}")
     y19 = df[df.year == 2019]; ratio = y25.cpi.mean() / y19.cpi.mean()
     R19 = y19.rev.sum() * ratio; Q19 = y19.pax.sum(); dVK19 = y19.veh_km.sum() * 0.2
@@ -338,7 +335,7 @@ def main():
           f"c = 42 元時 增班 {(T['vk']*42-T['rB'])/1e8:.2f} 億、降價 {T['lA']/1e8:.2f} 億（合計模型：增班 {(dVK*42-revB)/1e8:.2f} 億、降價 {lossA/1e8:.2f} 億）")
 
     # -----------------------------------------------------------------------
-    section("附錄表 A2　延伸樣本至 2026 年 9 月")
+    section("延伸樣本檢查：資料延伸至 2026 年 9 月")
     for end in ["2026-04-01", "2026-09-01"]:
         r = smf.ols(f"lnQ ~ lnP + lnF + {CTRL}", df[(t >= "2013-10-01") & (t <= end)]).fit(**HAC(12)); e, se, z, p = sum_test(r)
         print(f"  全期間至 {end[:7]}：N = {int(r.nobs)}，P {fmt(r.params.lnP, r.bse.lnP, r.pvalues.lnP)}，F {fmt(r.params.lnF, r.bse.lnF, r.pvalues.lnF)}，和 {fmt(e, se, p)}")
@@ -350,7 +347,7 @@ def main():
 if __name__ == "__main__":
     log = open(HERE / "執行結果.txt", "w", encoding="utf-8")
     sys.stdout = Tee(sys.__stdout__, log)
-    print("重現程式：公路客運增班與票價調降（修訂版21）")
+    print("重現程式：公路客運增班與票價調降")
     main()
     print("\n完成。結果已另存為「執行結果.txt」。")
     sys.stdout = sys.__stdout__
